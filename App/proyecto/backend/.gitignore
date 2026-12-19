@@ -9,3 +9,9 @@ node_modules/
 # Logs
 *.log
 npm-debug.log*
+
+# Base de datos local (SQLite se crea al arrancar, no se versiona)
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
