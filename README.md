@@ -9,7 +9,7 @@ El clima se obtiene de la API de **OpenWeatherMap** a través de un backend prop
 **Node.js + Express**, que guarda las respuestas en una caché **SQLite** para no repetir
 llamadas a la API.
 
-**Demo en vivo:** https://andy-tonderson.github.io/weather-app-tecnm/
+**Demo en vivo:** https://anwar-mendez.github.io/weather-app-tecnm/
 
 
 ## Funcionalidades
@@ -70,7 +70,7 @@ Si no aparece, mantén presionada la tecla **Shift** mientras haces clic derecho
 
 ```bash
 # Clonar el repositorio
-git clone https://github.com/ANDY-TONDERSON/weather-app-tecnm.git
+git clone https://github.com/Anwar-Mendez/weather-app-tecnm.git
 
 # Entrar a la carpeta del frontend
 cd weather-app-tecnm/App/proyecto
@@ -111,12 +111,21 @@ El backend necesita una API key de [OpenWeatherMap](https://openweathermap.org/a
 | `OPENWEATHER_API_KEY` | API key de OpenWeatherMap | *(obligatoria)* |
 | `PORT` | Puerto del servidor Express | `4000` |
 | `CACHE_TTL_MINUTES` | Minutos que dura la caché del clima | `10` |
-| `ALLOWED_ORIGINS` | Orígenes autorizados a llamar la API (separados por comas) | Pages + `localhost:5173`/`4173` |
+| `ALLOWED_ORIGINS` | Orígenes autorizados a llamar la API (separados por comas) | `https://anwar-mendez.github.io` + `localhost:5173`/`4173` |
 
-> **Nota de seguridad:** este repositorio tuvo una API key real dentro de un archivo
-> `.env` versionado. Fue eliminada del árbol de trabajo, se reescribió el historial
-> para sacarla de todos los commits y `.env` quedó en `.gitignore`. Aun así, la key
-> debe considerarse **comprometida y revocada** desde el panel de OpenWeatherMap.
+El frontend usa una variable propia, definida en `App/proyecto/.env.local` (o en las
+variables del repo para el despliegue):
+
+| Variable | Uso | Valor por defecto |
+|---|---|---|
+| `VITE_API_URL` | URL base de la API | `http://localhost:4000` en `npm run dev` |
+
+> **Nota de seguridad:** el archivo `.env` está en `.gitignore` y **no** aparece en
+> el historial del repositorio (verificado sobre todos los commits). La API key solo
+> se lee del entorno en el servidor. Si en algún momento una key se compartió por
+> otro medio (capturas, logs, un archivo local), conviene **rotarla** desde el panel
+> de OpenWeatherMap: una key expuesta se considera comprometida aunque se borre el
+> archivo que la contenía.
 
 ## Endpoints de la API
 
@@ -134,7 +143,7 @@ y no puede ejecutar Express:
 
 | Pieza | Plataforma | URL |
 |---|---|---|
-| Frontend (React) | GitHub Pages | https://andy-tonderson.github.io/weather-app-tecnm/ |
+| Frontend (React) | GitHub Pages | https://anwar-mendez.github.io/weather-app-tecnm/ |
 | API (OpenWeather) | Netlify Functions | _(URL del proyecto de Netlify)_ |
 
 ### Frontend en GitHub Pages
@@ -142,6 +151,12 @@ y no puede ejecutar Express:
 Se despliega solo con `.github/workflows/deploy-pages.yml` en cada push a `main`.
 Vite compila con `base: '/weather-app-tecnm/'` para que los assets resuelvan bajo el
 subdirectorio del repo.
+
+El build del workflow **falla a propósito** si `VITE_API_URL` no está definida
+(`VITE_REQUIRE_API_URL=1` en `deploy-pages.yml`): antes el sitio se publicaba
+apuntando a `http://localhost:4000` y la app quedaba rota sin ningún aviso.
+La URL se toma de Settings → Secrets and variables → Actions → **Variables**
+(`VITE_API_URL`).
 
 ### API en Netlify Functions
 
@@ -174,3 +189,37 @@ Settings → Secrets and variables → Actions → **Variables**:
 |---|---|
 | `VITE_API_URL` | URL del backend, se inyecta al compilar el frontend |
 | `RENDER_API_URL` | URL del backend, la usa el ping de `keep-alive.yml` |
+
+## Seguridad
+
+Medidas implementadas en el código:
+
+| Medida | Dónde | Por qué |
+|---|---|---|
+| La API key nunca se registra en logs | `backend/src/services/openWeatherService.js` | Las URLs de OpenWeather llevan `?appid=<key>`; registrarlas filtraba la credencial en los logs de la plataforma |
+| Rate limiting por IP | `netlify/lib/rateLimit.mjs`, `backend/src/middleware/rateLimit.js` | CORS no es un control de acceso: sin límite, un script agota la cuota diaria de OpenWeather |
+| CORS restringido al origen real del sitio | `netlify/lib/openweather.mjs`, `backend/src/server.js` | El allowlist anterior apuntaba a la cuenta vieja y bloqueaba el sitio publicado |
+| Validación de entrada uniforme | `sanitizeCity`, `sanitizeQuery`, `searchRoutes.js` | Solo letras, espacios, comas, puntos y guiones, máximo 80 caracteres |
+| Lista blanca de columnas SQL | `backend/src/services/statsService.js` | El nombre de columna se interpola en el SQL y no admite parámetros |
+| `Content-Security-Policy` | `vite.config.js` (se inyecta en el build) | GitHub Pages no permite cabeceras propias; `connect-src` se deriva de `VITE_API_URL` |
+| Cabeceras de endurecimiento en la API | `backend/src/middleware/securityHeaders.js` | `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy` y `Permissions-Policy` |
+| `X-Powered-By` desactivado | `backend/src/server.js` | No hay razón para anunciar el stack |
+| Base de datos fuera de git | `backend/.gitignore` | `weather.db` guardaba el historial de búsquedas de usuarios reales |
+| `npm audit` en CI | `.github/workflows/deploy-pages.yml` | Frena una regresión de dependencias de producción |
+
+Límites conocidos de estas medidas:
+
+- El rate limiting vive **en memoria** de cada instancia. Frena abuso trivial, pero no
+  es una cuota exacta: para eso hace falta un almacén compartido (Netlify Blobs,
+  Upstash) o el rate limiting del proveedor.
+- La CSP va en una metaetiqueta porque GitHub Pages no permite cabeceras HTTP propias.
+  `frame-ancestors` y `X-Frame-Options` solo los puede enviar un servidor.
+- Existen **dos implementaciones** de la misma API (Express en Render y Netlify
+  Functions). Cada regla de seguridad hay que aplicarla dos veces; consolidar en una
+  sola superficie sigue pendiente.
+- La API key sigue siendo necesaria en el servidor. Si el proyecto crece, conviene
+  valorar Open-Meteo, que no requiere credenciales.
+
+Nunca pongas la API key en una variable `VITE_*`: todo lo que empieza con ese prefijo
+se compila **dentro del JavaScript** que se sirve al navegador y cualquiera puede
+leerlo con "Ver código fuente".
