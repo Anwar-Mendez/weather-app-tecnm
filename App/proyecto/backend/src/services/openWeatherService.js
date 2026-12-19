@@ -114,8 +114,8 @@ async function fetchWeatherFromAPI(city) {
   geoUrl.searchParams.set('limit', '1');
   geoUrl.searchParams.set('appid', API_KEY);
 
-  console.log('[OpenWeather] Geocoding URL:', geoUrl.toString());
-
+  // Nunca registrar geoUrl.toString(): incluye ?appid=<API_KEY> y la clave
+  // quedaria en texto claro en los logs de la plataforma (Render).
   const geoRes = await doFetch(geoUrl.toString());
   if (!geoRes.ok) {
     const text = await geoRes.text().catch(() => '');
@@ -142,8 +142,7 @@ async function fetchWeatherFromAPI(city) {
   oneUrl.searchParams.set('lang', 'es');
   oneUrl.searchParams.set('exclude', 'minutely,daily,alerts');
 
-  console.log('[OpenWeather] One Call URL:', oneUrl.toString());
-
+  // Igual que arriba: oneUrl tambien lleva la API key, no se registra.
   const weatherRes = await doFetch(oneUrl.toString());
   if (!weatherRes.ok) {
     const text = await weatherRes.text().catch(() => '');
