@@ -5,16 +5,27 @@ import {
   getWeather,
   jsonResponse,
   preflight,
-  sanitizeCity
+  sanitizeCity,
+  tooManyRequests
 } from '../lib/openweather.mjs';
+import { rateLimit } from '../lib/rateLimit.mjs';
 
-export default async (request) => {
+// 30 peticiones por minuto y por IP: suficiente para usar la app a mano y
+// poco para que un script agote la cuota diaria de OpenWeather.
+const checkRate = rateLimit({ namespace: 'weather', limit: 30, windowMs: 60_000 });
+
+export default async (request, context) => {
   if (request.method === 'OPTIONS') {
     return preflight(request);
   }
 
   if (request.method !== 'GET') {
     return jsonResponse(request, { error: 'Método no permitido' }, 405);
+  }
+
+  const limit = checkRate(request, context);
+  if (!limit.allowed) {
+    return tooManyRequests(request, limit.retryAfter);
   }
 
   const url = new URL(request.url);
@@ -44,6 +55,7 @@ export default async (request) => {
         503
       );
     }
+    // Solo el mensaje: la URL con la API key nunca se registra.
     console.error('[weather] error:', err.message);
     return jsonResponse(
       request,

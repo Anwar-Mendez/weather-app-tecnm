@@ -23,5 +23,9 @@ services:
         sync: false
       - key: CACHE_TTL_MINUTES
         value: 10
+      # Origen unico autorizado a llamar la API desde el navegador.
+      # Si el repo cambia de cuenta u organizacion, actualizar aqui.
+      - key: ALLOWED_ORIGINS
+        value: https://anwar-mendez.github.io
       - key: NODE_VERSION
         value: 22.12.0

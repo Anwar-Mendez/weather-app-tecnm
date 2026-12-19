@@ -7,8 +7,11 @@ const GEO_URL = 'https://api.openweathermap.org/geo/1.0/direct';
 const ONECALL_URL = 'https://api.openweathermap.org/data/3.0/onecall';
 
 // Origenes autorizados a llamar la API desde el navegador.
+// Debe coincidir con el origen real del sitio en GitHub Pages: si el repo
+// cambia de cuenta u organizacion, actualizar aqui y en
+// App/proyecto/backend/src/server.js (ALLOWED_ORIGINS lo sobreescribe).
 const DEFAULT_ORIGINS = [
-  'https://andy-tonderson.github.io',
+  'https://anwar-mendez.github.io',
   'http://localhost:5173',
   'http://localhost:4173'
 ];
@@ -38,15 +41,28 @@ export function corsHeaders(request) {
   return headers;
 }
 
-export function jsonResponse(request, body, status = 200) {
+export function jsonResponse(request, body, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: corsHeaders(request)
+    headers: { ...corsHeaders(request), ...extraHeaders }
   });
 }
 
 export function preflight(request) {
   return new Response(null, { status: 204, headers: corsHeaders(request) });
+}
+
+/**
+ * Respuesta 429 con Retry-After, usada por las funciones cuando se excede el
+ * limite de frecuencia por IP.
+ */
+export function tooManyRequests(request, retryAfter) {
+  return jsonResponse(
+    request,
+    { error: 'Demasiadas peticiones, intenta de nuevo en unos segundos' },
+    429,
+    { 'Retry-After': String(retryAfter) }
+  );
 }
 
 function apiKey() {

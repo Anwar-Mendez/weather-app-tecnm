@@ -5,16 +5,26 @@ import {
   jsonResponse,
   preflight,
   sanitizeQuery,
-  searchPlaces
+  searchPlaces,
+  tooManyRequests
 } from '../lib/openweather.mjs';
+import { rateLimit } from '../lib/rateLimit.mjs';
 
-export default async (request) => {
+// Mas holgado que /api/weather porque el frontend busca con debounce.
+const checkRate = rateLimit({ namespace: 'search', limit: 60, windowMs: 60_000 });
+
+export default async (request, context) => {
   if (request.method === 'OPTIONS') {
     return preflight(request);
   }
 
   if (request.method !== 'GET') {
     return jsonResponse(request, { error: 'Método no permitido' }, 405);
+  }
+
+  const limit = checkRate(request, context);
+  if (!limit.allowed) {
+    return tooManyRequests(request, limit.retryAfter);
   }
 
   const url = new URL(request.url);
