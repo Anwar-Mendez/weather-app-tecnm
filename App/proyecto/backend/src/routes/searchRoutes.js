@@ -18,10 +18,22 @@ async function doFetch(url, options) {
   return fetchFn(url, options);
 }
 
+// Letras (incluye acentos), espacios, comas, puntos y guiones; 1 a 80 chars.
+// Cualquier otro valor (arreglos, objetos, caracteres raros) se descarta.
+function sanitizeQuery(value) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const regex = /^[\p{L}\s,.-]{1,80}$/u;
+  return regex.test(trimmed) ? trimmed : null;
+}
+
 // GET /api/search?query=texto
 router.get('/', async (req, res) => {
   try {
-    const query = (req.query.query || '').trim();
+    // Misma validacion que netlify/lib/openweather.mjs: tipo string (un
+    // parametro repetido llega como arreglo) y maximo 80 caracteres.
+    const query = sanitizeQuery(req.query.query || req.query.q);
 
     if (!query || query.length < 2) {
       return res.json([]); // No buscamos si escribe menos de 2 letras
