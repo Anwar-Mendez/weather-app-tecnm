@@ -79,7 +79,11 @@ app.use(securityHeaders);
 app.use(
   cors({
     origin: fromEnv.length > 0 ? fromEnv : DEFAULT_ORIGINS,
-    methods: ['GET', 'OPTIONS']
+    methods: ['GET', 'OPTIONS'],
+    // Sin esto el navegador no puede leer Retry-After en un 429, aunque la
+    // cabecera viaje en la respuesta: solo las cabeceras "safelisted" son
+    // legibles por defecto. Los clientes no navegador si la leen siempre.
+    exposedHeaders: ['Retry-After']
   })
 );
 // No se usa express.json(): todas las rutas son GET y no aceptan cuerpo, asi

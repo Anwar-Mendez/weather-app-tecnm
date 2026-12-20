@@ -43,6 +43,8 @@ export function corsHeaders(request) {
     headers['Access-Control-Allow-Origin'] = origin;
     headers['Access-Control-Allow-Methods'] = 'GET,OPTIONS';
     headers['Access-Control-Allow-Headers'] = 'Content-Type';
+    // Permite que el navegador lea Retry-After en las respuestas 429.
+    headers['Access-Control-Expose-Headers'] = 'Retry-After';
   }
 
   return headers;
