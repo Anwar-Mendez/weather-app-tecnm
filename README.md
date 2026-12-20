@@ -235,18 +235,28 @@ Límites conocidos de estas medidas:
   **rechaza** ("local changes would be overwritten by merge", verificado). Secuencia:
 
   ```bash
-  # 1. Detén los escritores y haz la copia privada (mismo procedimiento de
-  #    rollback de abajo). Sin esa copia no continúes.
-  # 2. Devuelve SOLO el archivo rastreado a su estado de HEAD, para que el pull
-  #    no sea rechazado por cambios locales. Esto descarta las escrituras del
-  #    runtime en ese archivo, que ya están a salvo en la copia privada:
-  git restore --source=HEAD -- App/proyecto/backend/weather.db
-  # 3. Actualiza:
-  git pull
-  # 4. Restaura la copia privada y verifica permisos antes de admitir tráfico:
-  cp <copia-privada>/weather.db App/proyecto/backend/weather.db
-  chmod 600 App/proyecto/backend/weather.db
-  stat -c '%a %n' App/proyecto/backend/weather.db    # debe mostrar 600
+  # Las instrucciones de instalación dejan la terminal en App/proyecto/backend,
+  # así que primero se resuelve la raíz del repo: sin esto, git restore falla
+  # con "pathspec did not match" y el pull sigue siendo rechazado (verificado).
+  REPO=$(git rev-parse --show-toplevel)
+  DB="$REPO/App/proyecto/backend/weather.db"   # ruta absoluta para cp/chmod/stat
+  (
+    set -e   # cada paso debe tener éxito antes de avanzar al siguiente
+    cd "$REPO"
+
+    # 1. Detén los escritores y haz la copia privada (mismo procedimiento de
+    #    rollback de abajo). Sin esa copia no continúes.
+    # 2. Devuelve SOLO el archivo rastreado a su estado de HEAD, para que el pull
+    #    no sea rechazado por cambios locales. Esto descarta las escrituras del
+    #    runtime en ese archivo, que ya están a salvo en la copia privada:
+    git restore --source=HEAD -- App/proyecto/backend/weather.db
+    # 3. Actualiza:
+    git pull
+    # 4. Restaura la copia privada y verifica permisos antes de admitir tráfico:
+    cp <copia-privada>/weather.db "$DB"
+    chmod 600 "$DB"
+    stat -c '%a %n' "$DB"    # debe mostrar 600
+  )
   # 5. Rearranca el backend y verifica los datos antes de reabrir tráfico.
   ```
 
@@ -319,13 +329,25 @@ Límites conocidos de estas medidas:
   snapshot original del runtime. Retoma desde la copia del intento original:
 
   ```bash
+  # Reestablish REPO en la shell actual: si abriste otra terminal, la variable
+  # del intento original ya no existe y la ruta quedaría como /App/proyecto/...
+  REPO=$(git rev-parse --show-toplevel)
+  DB="$REPO/App/proyecto/backend/weather.db"
+
   ls -dt ~/.local/share/weather-backups/*/ | head -3   # localiza el intento
-  cat <BK-original>/source.txt                          # verifica repo y origen
-  cp <BK-original>/weather.db "$REPO/App/proyecto/backend/weather.db"
-  chmod 600 "$REPO/App/proyecto/backend/weather.db"
+  BK_ORIG=<la-carpeta-del-intento-original>
+  cat "$BK_ORIG/source.txt"    # verifica que repo= coincida con $REPO y anota origen=
+
+  # Asegura el destino ANTES de copiar (mismo orden que el procedimiento normal):
+  # cp conserva el modo del archivo de destino, así que si se interrumpe entre
+  # cp y chmod, el historial restaurado quedaría legible por otros usuarios.
+  touch "$DB"
+  chmod 600 "$DB"
+  cp "$BK_ORIG/weather.db" "$DB"
+  chmod 600 "$DB"
+
   # Verifica que Express abrirá ESA base antes de reabrir tráfico:
-  sha256sum "$REPO/App/proyecto/backend/weather.db" <BK-original>/weather.db
-  #                    ^ deben ser idénticos
+  sha256sum "$DB" "$BK_ORIG/weather.db"    # deben ser idénticos
   ```
 
 Nunca pongas la API key en una variable `VITE_*`: todo lo que empieza con ese prefijo
