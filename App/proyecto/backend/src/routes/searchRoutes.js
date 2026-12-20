@@ -22,7 +22,8 @@ async function doFetch(url, options) {
 // Cualquier otro valor (arreglos, objetos, caracteres raros) se descarta.
 function sanitizeQuery(value) {
   if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
+  // NFC: equivale a la version de netlify/lib/openweather.mjs.
+  const trimmed = value.trim().normalize('NFC');
   if (!trimmed) return null;
   const regex = /^[\p{L}\s,.-]{1,80}$/u;
   return regex.test(trimmed) ? trimmed : null;

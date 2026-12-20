@@ -71,7 +71,9 @@ function apiKey() {
 }
 
 export function sanitizeCity(city) {
-  const trimmed = (city || '').trim();
+  // NFC: sin normalizar, "Merida" con acento combinante (NFD) no pasa el
+  // regex, porque U+0301 es una marca (\p{M}) y no una letra (\p{L}).
+  const trimmed = (city || '').trim().normalize('NFC');
   if (!trimmed) return null;
   // Letras (incluye acentos), espacios, comas, puntos y guiones.
   const regex = /^[\p{L}\s,.-]{1,80}$/u;
@@ -79,7 +81,7 @@ export function sanitizeCity(city) {
 }
 
 export function sanitizeQuery(query) {
-  const trimmed = (query || '').trim();
+  const trimmed = (query || '').trim().normalize('NFC');
   if (!trimmed) return null;
   const regex = /^[\p{L}\s,.-]{1,80}$/u;
   return regex.test(trimmed) ? trimmed : null;
