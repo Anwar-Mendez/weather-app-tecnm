@@ -34,7 +34,8 @@ function resolveTrustProxy(raw) {
   // Sin configuracion explicita NO se confia en cabeceras de proxy. Si el
   // proceso recibe trafico directo, X-Forwarded-For la controla el cliente y
   // bastaria con rotarla para evadir la cuota (verificado). En un PaaS con
-  // ingress verificado hay que declararlo: render.yaml define TRUST_PROXY=1.
+  // ingress verificado hay que declararlo con TRUST_PROXY: render.yaml lo
+  // deja sin definir (sync:false), asi que no se activa por defecto.
   return false;
 }
 
