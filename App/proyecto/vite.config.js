@@ -81,7 +81,8 @@ export default defineConfig(({ command, mode }) => {
     plugins: [react(), cspPlugin(apiUrl || LOCAL_API)],
     // GitHub Pages sirve el sitio en https://<usuario>.github.io/<repo>/,
     // por eso los assets deben pedirse bajo ese subdirectorio. Con dominio
-    // propio, cambia este valor (o define VITE_BASE_PATH=/).
-    base: process.env.VITE_BASE_PATH || '/weather-app-tecnm/'
+    // propio, define VITE_BASE_PATH=/ (en el entorno o en .env.local; se lee
+    // de `env` y no de process.env para que el archivo tambien aplique).
+    base: env.VITE_BASE_PATH || '/weather-app-tecnm/'
   }
 })
