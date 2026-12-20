@@ -22,8 +22,11 @@
   status = 200
   force = true
 
-# Cabeceras de endurecimiento para el dominio de la API. GitHub Pages no
-# permite definir cabeceras propias; Netlify si.
+# Cabeceras de endurecimiento para el sitio estatico de la API. GitHub Pages
+# no permite definir cabeceras propias; Netlify si.
+# Ojo: estas reglas NO se aplican a las respuestas de las Functions, que son
+# las que responden /api/weather y /api/search. Esas cabeceras se agregan en
+# netlify/lib/openweather.mjs (corsHeaders), no aqui.
 [[headers]]
   for = "/*"
   [headers.values]

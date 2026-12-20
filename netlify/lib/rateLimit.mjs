@@ -16,14 +16,18 @@ const buckets = new Map();
 let lastSweep = 0;
 const SWEEP_INTERVAL_MS = 60_000;
 
-/** IP del cliente. Netlify la expone en la cabecera; el resto son respaldos. */
+/**
+ * IP del cliente. Solo se confia en valores que pone la plataforma:
+ * `x-nf-client-connection-ip` la agrega Netlify y el cliente no la puede
+ * falsificar. `x-forwarded-for` SI la puede enviar el cliente, asi que no se
+ * usa como respaldo: rotar esa cabecera permitiria evadir el limite.
+ * Si falta todo, todos caen en un mismo bucket (falla cerrada, no abierta).
+ */
 export function clientIp(request, context) {
-  const header =
-    request.headers.get('x-nf-client-connection-ip') ||
-    request.headers.get('x-forwarded-for') ||
-    '';
-  const fromHeader = header.split(',')[0].trim();
-  return fromHeader || context?.ip || 'desconocida';
+  const fromNetlify = (
+    request.headers.get('x-nf-client-connection-ip') || ''
+  ).trim();
+  return fromNetlify || context?.ip || 'desconocida';
 }
 
 function sweep(now) {

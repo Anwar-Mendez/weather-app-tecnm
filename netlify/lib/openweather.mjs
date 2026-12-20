@@ -28,7 +28,14 @@ export function allowedOrigins() {
 export function corsHeaders(request) {
   const headers = {
     'Content-Type': 'application/json; charset=utf-8',
-    Vary: 'Origin'
+    Vary: 'Origin',
+    // Las reglas [[headers]] de netlify.toml NO se aplican a las respuestas
+    // generadas por las Functions, asi que las cabeceras de seguridad van
+    // aqui: cubren los JSON, los 429 y los preflight.
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    'Permissions-Policy': 'geolocation=(), microphone=(), camera=()'
   };
 
   const origin = request.headers.get('origin');

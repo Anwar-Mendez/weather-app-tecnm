@@ -197,12 +197,12 @@ Medidas implementadas en el código:
 | Medida | Dónde | Por qué |
 |---|---|---|
 | La API key nunca se registra en logs | `backend/src/services/openWeatherService.js` | Las URLs de OpenWeather llevan `?appid=<key>`; registrarlas filtraba la credencial en los logs de la plataforma |
-| Rate limiting por IP | `netlify/lib/rateLimit.mjs`, `backend/src/middleware/rateLimit.js` | CORS no es un control de acceso: sin límite, un script agota la cuota diaria de OpenWeather |
+| Rate limiting por IP | `netlify/lib/rateLimit.mjs`, `backend/src/middleware/rateLimit.js` | CORS no es un control de acceso: sin límite, un script agota la cuota diaria de OpenWeather. Solo se confía en la IP que pone la plataforma (no en `X-Forwarded-For`, que el cliente puede falsificar) y `/health` queda fuera de la cuota |
 | CORS restringido al origen real del sitio | `netlify/lib/openweather.mjs`, `backend/src/server.js` | El allowlist anterior apuntaba a la cuenta vieja y bloqueaba el sitio publicado |
 | Validación de entrada uniforme | `sanitizeCity`, `sanitizeQuery`, `searchRoutes.js` | Solo letras, espacios, comas, puntos y guiones, máximo 80 caracteres |
 | Lista blanca de columnas SQL | `backend/src/services/statsService.js` | El nombre de columna se interpola en el SQL y no admite parámetros |
 | `Content-Security-Policy` | `vite.config.js` (se inyecta en el build) | GitHub Pages no permite cabeceras propias; `connect-src` se deriva de `VITE_API_URL` |
-| Cabeceras de endurecimiento en la API | `backend/src/middleware/securityHeaders.js` | `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy` y `Permissions-Policy` |
+| Cabeceras de endurecimiento en la API | `backend/src/middleware/securityHeaders.js` y `netlify/lib/openweather.mjs` | `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy` y `Permissions-Policy`. En Netlify van en el helper de respuestas porque `[[headers]]` de `netlify.toml` no aplica a las Functions |
 | `X-Powered-By` desactivado | `backend/src/server.js` | No hay razón para anunciar el stack |
 | Base de datos fuera de git | `backend/.gitignore` | `weather.db` guardaba el historial de búsquedas de usuarios reales |
 | `npm audit` en CI | `.github/workflows/deploy-pages.yml` | Frena una regresión de dependencias de producción |
