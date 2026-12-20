@@ -7,8 +7,11 @@ const GEO_URL = 'https://api.openweathermap.org/geo/1.0/direct';
 const ONECALL_URL = 'https://api.openweathermap.org/data/3.0/onecall';
 
 // Origenes autorizados a llamar la API desde el navegador.
+// Debe coincidir con el origen real del sitio en GitHub Pages: si el repo
+// cambia de cuenta u organizacion, actualizar aqui y en
+// App/proyecto/backend/src/server.js (ALLOWED_ORIGINS lo sobreescribe).
 const DEFAULT_ORIGINS = [
-  'https://andy-tonderson.github.io',
+  'https://anwar-mendez.github.io',
   'http://localhost:5173',
   'http://localhost:4173'
 ];
@@ -25,7 +28,14 @@ export function allowedOrigins() {
 export function corsHeaders(request) {
   const headers = {
     'Content-Type': 'application/json; charset=utf-8',
-    Vary: 'Origin'
+    Vary: 'Origin',
+    // Las reglas [[headers]] de netlify.toml NO se aplican a las respuestas
+    // generadas por las Functions, asi que las cabeceras de seguridad van
+    // aqui: cubren los JSON, los 429 y los preflight.
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    'Permissions-Policy': 'geolocation=(), microphone=(), camera=()'
   };
 
   const origin = request.headers.get('origin');
@@ -33,20 +43,35 @@ export function corsHeaders(request) {
     headers['Access-Control-Allow-Origin'] = origin;
     headers['Access-Control-Allow-Methods'] = 'GET,OPTIONS';
     headers['Access-Control-Allow-Headers'] = 'Content-Type';
+    // Permite que el navegador lea Retry-After en las respuestas 429.
+    headers['Access-Control-Expose-Headers'] = 'Retry-After';
   }
 
   return headers;
 }
 
-export function jsonResponse(request, body, status = 200) {
+export function jsonResponse(request, body, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: corsHeaders(request)
+    headers: { ...corsHeaders(request), ...extraHeaders }
   });
 }
 
 export function preflight(request) {
   return new Response(null, { status: 204, headers: corsHeaders(request) });
+}
+
+/**
+ * Respuesta 429 con Retry-After, usada por las funciones cuando se excede el
+ * limite de frecuencia por IP.
+ */
+export function tooManyRequests(request, retryAfter) {
+  return jsonResponse(
+    request,
+    { error: 'Demasiadas peticiones, intenta de nuevo en unos segundos' },
+    429,
+    { 'Retry-After': String(retryAfter) }
+  );
 }
 
 function apiKey() {
@@ -55,17 +80,19 @@ function apiKey() {
 }
 
 export function sanitizeCity(city) {
-  const trimmed = (city || '').trim();
+  // NFC: sin normalizar, "Merida" con acento combinante (NFD) no pasa el
+  // regex, porque U+0301 es una marca (\p{M}) y no una letra (\p{L}).
+  const trimmed = (city || '').trim().normalize('NFC');
   if (!trimmed) return null;
   // Letras (incluye acentos), espacios, comas, puntos y guiones.
-  const regex = /^[\p{L}\s,.-]{1,80}$/u;
+  const regex = /^[\p{L}\p{M}\p{N}\s,.'’-]{1,80}$/u;
   return regex.test(trimmed) ? trimmed : null;
 }
 
 export function sanitizeQuery(query) {
-  const trimmed = (query || '').trim();
+  const trimmed = (query || '').trim().normalize('NFC');
   if (!trimmed) return null;
-  const regex = /^[\p{L}\s,.-]{1,80}$/u;
+  const regex = /^[\p{L}\p{M}\p{N}\s,.'’-]{1,80}$/u;
   return regex.test(trimmed) ? trimmed : null;
 }
 

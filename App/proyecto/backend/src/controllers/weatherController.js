@@ -2,10 +2,14 @@
 const openWeatherService = require('../services/openWeatherService');
 
 function sanitizeCity(city) {
-  const trimmed = (city || '').trim();
+  // Un parametro repetido llega como arreglo: sin esto .trim() lanzaria
+  // un TypeError y la ruta responderia 500.
+  if (typeof city !== 'string') return null;
+  // NFC, igual que en netlify/lib/openweather.mjs.
+  const trimmed = city.trim().normalize('NFC');
   if (!trimmed) return null;
 
-  const regex = /^[\p{L}\s,.-]{1,80}$/u; // letras, espacios, comas, etc.
+  const regex = /^[\p{L}\p{M}\p{N}\s,.'’-]{1,80}$/u; // letras, espacios, comas, etc.
   if (!regex.test(trimmed)) return null;
 
   return trimmed;

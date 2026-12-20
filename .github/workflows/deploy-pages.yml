@@ -37,12 +37,20 @@ jobs:
       - name: Instalar dependencias
         run: npm ci
 
+      # Solo dependencias de produccion: una vulnerabilidad en una herramienta
+      # de desarrollo no debe bloquear el despliegue, pero una en runtime si.
+      - name: Auditar dependencias de produccion
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Build
         run: npm run build
         env:
           # URL del backend en Render. Se define en
           # Settings > Secrets and variables > Actions > Variables
           VITE_API_URL: ${{ vars.VITE_API_URL }}
+          # En Pages, compilar sin VITE_API_URL es un error: el sitio publicado
+          # quedaría llamando a localhost y la app no funcionaría.
+          VITE_REQUIRE_API_URL: '1'
 
       - name: Configurar Pages
         uses: actions/configure-pages@v5

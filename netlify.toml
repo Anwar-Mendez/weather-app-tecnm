@@ -1,6 +1,6 @@
 # Configuracion de Netlify: este sitio solo aloja la API (backend).
 # El frontend se publica aparte en GitHub Pages:
-#   https://andy-tonderson.github.io/weather-app-tecnm/
+#   https://anwar-mendez.github.io/weather-app-tecnm/
 
 [build]
   publish = "netlify/static"
@@ -21,3 +21,16 @@
   to = "/.netlify/functions/search"
   status = 200
   force = true
+
+# Cabeceras de endurecimiento para el sitio estatico de la API. GitHub Pages
+# no permite definir cabeceras propias; Netlify si.
+# Ojo: estas reglas NO se aplican a las respuestas de las Functions, que son
+# las que responden /api/weather y /api/search. Esas cabeceras se agregan en
+# netlify/lib/openweather.mjs (corsHeaders), no aqui.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "no-referrer"
+    Permissions-Policy = "geolocation=(), microphone=(), camera=()"
