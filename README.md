@@ -49,7 +49,9 @@ App/proyecto/
 
 Para ejecutar correctamente este proyecto en tu computadora, necesitarás tener instalado:
 
-- **Node.js** versión 18 o superior.
+- **Node.js** 22 LTS. El backend exige **20.17 o superior** (lo requiere `sqlite3` 6)
+  y el frontend **20.19 o superior** (lo requiere Vite 7); ambos `package.json`
+  declaran ese mínimo en `engines`.
 - **npm** (incluido al instalar Node).
 - Un editor de código como **Visual Studio Code**.
 - **Git** para clonar el repositorio.
@@ -219,6 +221,12 @@ Límites conocidos de estas medidas:
   sola superficie sigue pendiente.
 - La API key sigue siendo necesaria en el servidor. Si el proyecto crece, conviene
   valorar Open-Meteo, que no requiere credenciales.
+- `npm audit` en el **backend** reporta 1 vulnerabilidad alta en `tar`, transitiva de
+  `sqlite3` → `node-gyp` y que solo actúa durante la instalación. `sqlite3@6` fija
+  `tar@^7` y el aviso exige `tar@8`, así que no hay corrección disponible
+  (`npm audit fix --force` tampoco la resuelve); forzar el override rompería
+  `node-gyp`. La API desplegada en Netlify no usa `sqlite3`, por lo que el servicio
+  público no está afectado. El frontend está en 0.
 
 Nunca pongas la API key en una variable `VITE_*`: todo lo que empieza con ese prefijo
 se compila **dentro del JavaScript** que se sirve al navegador y cualquiera puede

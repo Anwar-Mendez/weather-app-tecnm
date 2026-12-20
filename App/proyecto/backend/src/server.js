@@ -12,15 +12,27 @@ const app = express();
 
 // Render (y casi cualquier PaaS) pone un proxy delante del proceso: sin esto
 // req.ip seria la IP del proxy y el rate limiting no distinguiria clientes.
-// Cuantos saltos confiar depende de la cadena de proxies de la plataforma:
-// con un solo proxy, 1 toma la IP real del cliente aunque este envie su
-// propia X-Forwarded-For. Si la plataforma agrega un intermediario, ajustalo
-// con TRUST_PROXY (numero de saltos, o "false" para desactivarlo).
-const TRUST_PROXY =
-  process.env.TRUST_PROXY === 'false'
-    ? false
-    : Number(process.env.TRUST_PROXY || 1);
-app.set('trust proxy', TRUST_PROXY);
+//
+// El valor correcto depende de la cadena de proxies de la plataforma. Con
+// trust=1 y UN solo proxy, req.ip es la IP del cliente. Con dos saltos,
+// req.ip seria el intermediario y todos sus clientes compartirian el mismo
+// bucket (verificado con proxy-addr). TRUST_PROXY acepta las formas que
+// entiende Express: numero de saltos, "false" para desactivarlo, o una lista
+// de subredes/CIDR ("10.0.0.0/8") que es lo mas robusto cuando hay varios
+// proxies internos.
+function resolveTrustProxy(raw) {
+  const value = (raw || '').trim();
+  if (!value) return 1;
+  if (value === 'false') return false;
+  if (value === 'true') return true;
+
+  const hops = Number(value);
+  if (Number.isInteger(hops) && hops >= 0) return hops;
+
+  return value; // lista de subredes o palabras clave como 'loopback'
+}
+
+app.set('trust proxy', resolveTrustProxy(process.env.TRUST_PROXY));
 
 // Oculta la cabecera X-Powered-By: no hay razon para anunciar el stack.
 app.disable('x-powered-by');
