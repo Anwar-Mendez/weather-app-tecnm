@@ -12,7 +12,15 @@ const app = express();
 
 // Render (y casi cualquier PaaS) pone un proxy delante del proceso: sin esto
 // req.ip seria la IP del proxy y el rate limiting no distinguiria clientes.
-app.set('trust proxy', 1);
+// Cuantos saltos confiar depende de la cadena de proxies de la plataforma:
+// con un solo proxy, 1 toma la IP real del cliente aunque este envie su
+// propia X-Forwarded-For. Si la plataforma agrega un intermediario, ajustalo
+// con TRUST_PROXY (numero de saltos, o "false" para desactivarlo).
+const TRUST_PROXY =
+  process.env.TRUST_PROXY === 'false'
+    ? false
+    : Number(process.env.TRUST_PROXY || 1);
+app.set('trust proxy', TRUST_PROXY);
 
 // Oculta la cabecera X-Powered-By: no hay razon para anunciar el stack.
 app.disable('x-powered-by');
@@ -49,7 +57,10 @@ app.use(
 );
 // No se usa express.json(): todas las rutas son GET y no aceptan cuerpo, asi
 // que no hay razon para habilitar el parseo de JSON.
-app.use(limitRequests);
+// Solo la API publica tiene cuota. /health queda fuera a proposito: Render lo
+// usa como liveness probe y keep-alive.yml trata un 429 como caida del
+// servicio, asi que la senal de vida no debe depender del trafico de la API.
+app.use('/api', limitRequests);
 
 // Rutas
 app.use('/api/weather', weatherRoutes);
