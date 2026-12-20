@@ -3,7 +3,12 @@ import react from '@vitejs/plugin-react'
 
 // Origen permitido en la CSP cuando se compila sin API configurada (solo pasa
 // en builds locales: en el despliegue de Pages el build falla antes, ver abajo).
+// Debe coincidir con el fallback de src/config.js: si no, una vista previa de
+// producción (`vite preview`) quedaría bloqueada por la propia CSP, porque el
+// preview corre en localhost:4173 y la API en localhost:4000 son orígenes
+// distintos.
 const LOCAL_API = 'http://localhost:4000'
+const LOCAL_ORIGIN = new URL(LOCAL_API).origin
 
 // Acepta solo URLs absolutas con esquema http(s). Es el contrato que necesita
 // la CSP: un valor relativo ("//api.ejemplo.com") se resolvería contra la
@@ -96,7 +101,7 @@ export default defineConfig(({ command, mode }) => {
   }
 
   return {
-    plugins: [react(), cspPlugin(api ? api.origin : null)],
+    plugins: [react(), cspPlugin(api ? api.origin : LOCAL_ORIGIN)],
     // GitHub Pages sirve el sitio en https://<usuario>.github.io/<repo>/,
     // por eso los assets deben pedirse bajo ese subdirectorio. Con dominio
     // propio, define VITE_BASE_PATH=/ (en el entorno o en .env.local; se lee
