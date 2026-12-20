@@ -41,6 +41,19 @@ function resolveTrustProxy(raw) {
 
 app.set('trust proxy', resolveTrustProxy(process.env.TRUST_PROXY));
 
+// Aviso operativo: detras de un proxy sin TRUST_PROXY declarado, req.ip es la
+// IP del proxy y todos los visitantes comparten el bucket (un visitante puede
+// recibir 429 por el trafico de otros). No se activa la confianza
+// automaticamente porque un cliente directo podria falsear X-Forwarded-For:
+// hay que verificar la cadena de proxies y declararla (ver README).
+if (!process.env.TRUST_PROXY && (process.env.RENDER || process.env.RENDER_SERVICE_NAME)) {
+  console.warn(
+    '[server] AVISO: TRUST_PROXY no esta definido y el proceso parece estar detras de un proxy (Render). ' +
+    'req.ip sera la IP del proxy y todos los visitantes compartiran la cuota de rate limiting. ' +
+    'Verifica la cadena de proxies (Cloudflare + balanceador) y define TRUST_PROXY con el numero de saltos o una subred.'
+  );
+}
+
 // Oculta la cabecera X-Powered-By: no hay razon para anunciar el stack.
 app.disable('x-powered-by');
 

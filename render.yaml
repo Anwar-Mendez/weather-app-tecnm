@@ -33,9 +33,19 @@ services:
       # NO se activa por defecto: la confianza en cabeceras de proxy solo debe
       # declararse despues de verificar el ingress del despliegue. Con sync:false
       # Render pide el valor al crear el servicio; si se deja vacio, el backend
-      # usa la IP del socket (seguro para acceso directo, aunque detras de un
-      # proxy todos los clientes compartiran bucket). Values admitidos: numero
-      # de saltos o una subred (10.0.0.0/8).
+      # usa la IP del socket y, detras de un proxy, TODOS los visitantes
+      # comparten el bucket (un visitante puede recibir 429 por el trafico de
+      # otros). El backend avisa de esto en el arranque.
+      #
+      # Como verificar antes de elegir un valor (dos clientes independientes):
+      #   1. Desde dos redes distintas, haz peticiones a /api/weather y observa
+      #      si el limite se aplica por visitante o compartido.
+      #   2. Envia X-Forwarded-For falsificada desde cada cliente: la clave no
+      #      debe cambiar por esa cabecera.
+      #   3. Si la clave identifica al proxy en vez de al visitante, ajusta el
+      #      numero de saltos o usa la subred del proxy (10.0.0.0/8).
+      # No actives un valor incondicional sin esa comprobacion: un cliente
+      # podria falsear una entrada X-Forwarded-For no confiable.
       - key: TRUST_PROXY
         sync: false
       - key: NODE_VERSION
