@@ -199,9 +199,9 @@ Medidas implementadas en el código:
 | Medida | Dónde | Por qué |
 |---|---|---|
 | La API key nunca se registra en logs | `backend/src/services/openWeatherService.js` | Las URLs de OpenWeather llevan `?appid=<key>`; registrarlas filtraba la credencial en los logs de la plataforma |
-| Rate limiting por IP | `netlify/lib/rateLimit.mjs`, `backend/src/middleware/rateLimit.js` | CORS no es un control de acceso: sin límite, un script agota la cuota diaria de OpenWeather. **Netlify:** la IP la pone la plataforma (`x-nf-client-connection-ip`) y no se usa `X-Forwarded-For`. **Express:** la clave del bucket es `req.ip`; sin `TRUST_PROXY` es la IP del socket, pero con `TRUST_PROXY=1` (lo que declara `render.yaml`) se deriva de `X-Forwarded-For`, que el cliente puede influir. Verifica el ingress antes de confiar en el límite. `/health` queda fuera de la cuota |
+| Rate limiting por IP | `netlify/lib/rateLimit.mjs`, `backend/src/middleware/rateLimit.js` | CORS no es un control de acceso: sin límite, un script agota la cuota diaria de OpenWeather. **Netlify:** la IP la pone la plataforma (`x-nf-client-connection-ip`) y no se usa `X-Forwarded-For`. **Express:** la clave del bucket es `req.ip`; sin `TRUST_PROXY` es la IP del socket, pero si se define `TRUST_PROXY=1` (render.yaml lo deja sin definir) se deriva de `X-Forwarded-For`, que el cliente puede influir. Verifica el ingress antes de confiar en el límite. `/health` queda fuera de la cuota |
 | CORS restringido al origen real del sitio | `netlify/lib/openweather.mjs`, `backend/src/server.js` | El allowlist anterior apuntaba a la cuenta vieja y bloqueaba el sitio publicado |
-| Validación de entrada uniforme | `sanitizeCity`, `sanitizeQuery`, `searchRoutes.js` | Solo letras, espacios, comas, puntos y guiones, máximo 80 caracteres |
+| Validación de entrada uniforme | `sanitizeCity`, `sanitizeQuery`, `searchRoutes.js`, `weatherController.js` | Letras Unicode (\p{L}), marcas combinantes (\p{M}), dígitos (\p{N}), espacios, comas, puntos, guiones y apóstrofos (`'` y `’`). Se normaliza a NFC y el máximo es 80 caracteres |
 | Lista blanca de columnas SQL | `backend/src/services/statsService.js` | El nombre de columna se interpola en el SQL y no admite parámetros |
 | `Content-Security-Policy` | `vite.config.js` (se inyecta en el build) | GitHub Pages no permite cabeceras propias; `connect-src` se deriva de `VITE_API_URL` |
 | Cabeceras de endurecimiento en la API | `backend/src/middleware/securityHeaders.js` y `netlify/lib/openweather.mjs` | `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy` y `Permissions-Policy`. En Netlify van en el helper de respuestas porque `[[headers]]` de `netlify.toml` no aplica a las Functions |
@@ -228,48 +228,66 @@ Límites conocidos de estas medidas:
   `node-gyp`. La API desplegada en Netlify no usa `sqlite3`, por lo que el servicio
   público no está afectado. El frontend está en 0.
 
+- **Actualizar desde una versión que sí versionaba `weather.db`:** al traer
+  este cambio con `git pull`, Git **elimina** el archivo rastreado del checkout
+  y Express arrancaría con una base nueva, sin historial, caché ni
+  estadísticas. Handoff hacia adelante: detén los escritores, conserva la base
+  en un directorio privado, actualiza, restaura la copia en
+  `App/proyecto/backend/weather.db`, verifica los permisos (`chmod 600`) y solo
+  entonces rearranca y admite peticiones.
+
 - `weather.db` ya no se versiona, pero **volver a una revisión anterior con
   `git checkout` puede sobrescribirlo**: Git reemplaza archivos ignorados al
   cambiar de revisión (verificado), así que el historial, la caché y las
   estadísticas del runtime se pierden. Antes de retroceder:
 
   ```bash
-  # 1. Detén el backend y cualquier otro proceso que escriba la base, y
-  #    mantenlos detenidos hasta terminar la restauración: copiar una base
-  #    SQLite en vivo puede dejar una copia inconsistente.
+  (
+    set -e   # si el respaldo falla, se aborta ANTES del checkout
 
-  # 2. Cada checkout y cada intento usan SU PROPIA copia (repo + commit de
-  #    origen + fecha), para no mezclar el historial de dos checkouts.
-  #    Se guarda en un directorio privado, no en /tmp (compartido).
-  REPO=$(git rev-parse --show-toplevel)
-  ORIGEN=$(git rev-parse --short HEAD)
-  BK="$HOME/.local/share/weather-backups/$(basename "$REPO")-$ORIGEN-$(date +%Y%m%d-%H%M%S)"
-  mkdir -p "$BK" && chmod 700 "$BK"
-  printf 'repo=%s\norigen=%s\n' "$REPO" "$ORIGEN" > "$BK/source.txt"
-  cp App/proyecto/backend/weather.db "$BK/weather.db"
-  chmod 600 "$BK/weather.db"
+    REPO=$(git rev-parse --show-toplevel)
+    cd "$REPO"                                 # todas las rutas desde la raíz
+    DB="$REPO/App/proyecto/backend/weather.db" # ruta absoluta, no relativa
 
-  # 3. Cambia de revisión, todavía con los escritores detenidos.
-  git checkout <revision-anterior>
+    # 1. Detén el backend y cualquier otro proceso que escriba la base, y
+    #    mantenlos detenidos hasta terminar: copiar SQLite en vivo puede
+    #    dejar una copia inconsistente.
 
-  # 4. Verifica que la copia es de ESTE checkout y de la revisión de origen
-  #    antes de restaurar: evita cargar el historial de otro checkout.
-  cat "$BK/source.txt"    # repo= y origen= deben coincidir con $REPO y $ORIGEN
+    # 2. Cada checkout y cada intento usan SU PROPIA copia (repo + commit de
+    #    origen + fecha), en un directorio privado (no /tmp, compartido).
+    ORIGEN=$(git rev-parse --short HEAD)
+    BK="$HOME/.local/share/weather-backups/$(basename "$REPO")-$ORIGEN-$(date +%Y%m%d-%H%M%S)"
+    mkdir -p "$BK" && chmod 700 "$BK"
+    printf 'repo=%s\norigen=%s\n' "$REPO" "$ORIGEN" > "$BK/source.txt"
+    cp "$DB" "$BK/weather.db"
+    chmod 600 "$BK/weather.db"
 
-  # 5. Asegura el archivo de destino ANTES de copiar: el checkout puede haberlo
-  #    creado con permisos legibles por otros usuarios locales.
-  touch App/proyecto/backend/weather.db
-  chmod 600 App/proyecto/backend/weather.db
-  cp "$BK/weather.db" App/proyecto/backend/weather.db
-  chmod 600 App/proyecto/backend/weather.db
-  stat -c '%a %n' App/proyecto/backend/weather.db   # debe mostrar 600
+    # 3. Cambia de revisión, todavía con los escritores detenidos.
+    git checkout <revision-anterior>
 
-  # 6. Vuelve a arrancar el backend solo después de verificar los permisos.
+    # 4. Verifica que la copia es de ESTE checkout y de la revisión de origen
+    #    antes de restaurar: evita cargar el historial de otro checkout.
+    cat "$BK/source.txt"    # repo= y origen= deben coincidir con $REPO y $ORIGEN
 
-  # 7. Cuando confirmes que el rollback no hace falta, elimina la copia
-  #    (retención explícita, no la dejes indefinidamente):
-  rm -r "$BK"
+    # 5. Asegura el destino ANTES de copiar y verifica los permisos después.
+    touch "$DB"
+    chmod 600 "$DB"
+    cp "$BK/weather.db" "$DB"
+    chmod 600 "$DB"
+    stat -c '%a %n' "$DB"   # debe mostrar 600
+
+    # 6. Vuelve a arrancar el backend solo después de verificar los permisos.
+
+    # 7. Cuando confirmes que el rollback no hace falta, elimina la copia
+    #    (retención explícita, no la dejes indefinidamente):
+    rm -r "$BK"
+  )
   ```
+
+  El bloque va entre paréntesis con `set -e`: se ejecuta en un sub-shell, así
+  que si el respaldo falla se aborta antes del `checkout` sin cerrar tu terminal.
+  Funciona igual desde la raíz del repo que desde `App/proyecto/backend`, que es
+  el directorio que indican las instrucciones de instalación.
 
   Esto evita perder los datos; no los recupera si ya se sobrescribieron.
 
