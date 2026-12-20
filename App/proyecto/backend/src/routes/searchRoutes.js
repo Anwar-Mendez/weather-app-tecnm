@@ -25,7 +25,7 @@ function sanitizeQuery(value) {
   // NFC: equivale a la version de netlify/lib/openweather.mjs.
   const trimmed = value.trim().normalize('NFC');
   if (!trimmed) return null;
-  const regex = /^[\p{L}\s,.-]{1,80}$/u;
+  const regex = /^[\p{L}\p{M}\s,.'’-]{1,80}$/u;
   return regex.test(trimmed) ? trimmed : null;
 }
 
