@@ -5,7 +5,7 @@ name: Mantener despierto el backend
 # portafolio cargue rapido.
 #
 # Requiere la variable RENDER_API_URL, por ejemplo:
-#   https://weather-app-tecnm-api.onrender.com
+#   https://tu-servicio.onrender.com
 # Settings > Secrets and variables > Actions > Variables
 
 on:

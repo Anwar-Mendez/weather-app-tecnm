@@ -23,8 +23,11 @@ services:
         sync: false
       - key: CACHE_TTL_MINUTES
         value: 10
-      # Origen unico autorizado a llamar la API desde el navegador.
+      # Politica de produccion: solo el sitio publicado puede llamar la API.
       # Si el repo cambia de cuenta u organizacion, actualizar aqui.
+      # Para probar en local contra este backend, agrega el origen de Vite
+      # (http://localhost:5173) desde el dashboard de Render; si no, el
+      # navegador bloqueara las peticiones por CORS.
       - key: ALLOWED_ORIGINS
         value: https://anwar-mendez.github.io
       - key: NODE_VERSION
