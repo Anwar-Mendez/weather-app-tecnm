@@ -16,9 +16,16 @@ const LOCAL_ORIGIN = new URL(LOCAL_API).origin
 // permitiendo solo el sitio, bloqueando la API. Lo mismo pasa si la URL
 // redirige a otro dominio: la CSP solo autoriza este origen.
 function parseHttpUrl(value) {
+  // Forma explícita http:// o https:// con autoridad. new URL() por sí solo
+  // normaliza "http:api.com" o "https:/api.com" a URLs válidas, y esas formas
+  // no son el contrato que se quiere exigir. Los paths siguen siendo válidos.
+  if (!/^https?:\/\//i.test(value)) return null
+
   try {
     const url = new URL(value)
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url : null
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
+    if (!url.host) return null
+    return url
   } catch {
     return null
   }
