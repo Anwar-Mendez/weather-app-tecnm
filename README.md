@@ -242,12 +242,16 @@ Límites conocidos de estas medidas:
   estadísticas del runtime se pierden. Antes de retroceder:
 
   ```bash
+  # 0. Identifica el checkout y prepara la ruta de la copia FUERA del bloque,
+  #    para poder borrarla despues de verificar (no dentro del bloque).
+  REPO=$(git rev-parse --show-toplevel)
+  ORIGEN=$(git rev-parse --short HEAD)
+  BK="$HOME/.local/share/weather-backups/$(basename "$REPO")-$ORIGEN-$(date +%Y%m%d-%H%M%S)"
+  DB="$REPO/App/proyecto/backend/weather.db"   # ruta absoluta, no relativa
+
   (
     set -e   # si el respaldo falla, se aborta ANTES del checkout
-
-    REPO=$(git rev-parse --show-toplevel)
     cd "$REPO"                                 # todas las rutas desde la raíz
-    DB="$REPO/App/proyecto/backend/weather.db" # ruta absoluta, no relativa
 
     # 1. Detén el backend y cualquier otro proceso que escriba la base, y
     #    mantenlos detenidos hasta terminar: copiar SQLite en vivo puede
@@ -255,8 +259,6 @@ Límites conocidos de estas medidas:
 
     # 2. Cada checkout y cada intento usan SU PROPIA copia (repo + commit de
     #    origen + fecha), en un directorio privado (no /tmp, compartido).
-    ORIGEN=$(git rev-parse --short HEAD)
-    BK="$HOME/.local/share/weather-backups/$(basename "$REPO")-$ORIGEN-$(date +%Y%m%d-%H%M%S)"
     mkdir -p "$BK" && chmod 700 "$BK"
     printf 'repo=%s\norigen=%s\n' "$REPO" "$ORIGEN" > "$BK/source.txt"
     cp "$DB" "$BK/weather.db"
@@ -276,18 +278,23 @@ Límites conocidos de estas medidas:
     chmod 600 "$DB"
     stat -c '%a %n' "$DB"   # debe mostrar 600
 
-    # 6. Vuelve a arrancar el backend solo después de verificar los permisos.
-
-    # 7. Cuando confirmes que el rollback no hace falta, elimina la copia
-    #    (retención explícita, no la dejes indefinidamente):
-    rm -r "$BK"
+    # 6. El bloque termina SIN borrar la copia: la recuperación independiente
+    #    debe seguir existiendo hasta que el servicio rearrancado la valide.
   )
+
+  # 7. Rearranca el backend y verifica que responde y que los datos son los
+  #    esperados (ciudades, caché, estadísticas). Solo entonces:
+
+  # 8. Elimina la copia de recuperación, fuera del bloque y con confirmación
+  #    explícita (retención: no la dejes indefinidamente):
+  rm -r "$BK"
   ```
 
   El bloque va entre paréntesis con `set -e`: se ejecuta en un sub-shell, así
   que si el respaldo falla se aborta antes del `checkout` sin cerrar tu terminal.
   Funciona igual desde la raíz del repo que desde `App/proyecto/backend`, que es
-  el directorio que indican las instrucciones de instalación.
+  el directorio que indican las instrucciones de instalación. La copia se borra
+  en un paso separado, después de rearrancar y verificar, no dentro del bloque.
 
   Esto evita perder los datos; no los recupera si ya se sobrescribieron.
 
