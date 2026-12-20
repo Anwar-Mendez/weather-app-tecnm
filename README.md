@@ -199,7 +199,7 @@ Medidas implementadas en el código:
 | Medida | Dónde | Por qué |
 |---|---|---|
 | La API key nunca se registra en logs | `backend/src/services/openWeatherService.js` | Las URLs de OpenWeather llevan `?appid=<key>`; registrarlas filtraba la credencial en los logs de la plataforma |
-| Rate limiting por IP | `netlify/lib/rateLimit.mjs`, `backend/src/middleware/rateLimit.js` | CORS no es un control de acceso: sin límite, un script agota la cuota diaria de OpenWeather. Solo se confía en la IP que pone la plataforma (no en `X-Forwarded-For`, que el cliente puede falsificar) y `/health` queda fuera de la cuota |
+| Rate limiting por IP | `netlify/lib/rateLimit.mjs`, `backend/src/middleware/rateLimit.js` | CORS no es un control de acceso: sin límite, un script agota la cuota diaria de OpenWeather. **Netlify:** la IP la pone la plataforma (`x-nf-client-connection-ip`) y no se usa `X-Forwarded-For`. **Express:** la clave del bucket es `req.ip`; sin `TRUST_PROXY` es la IP del socket, pero con `TRUST_PROXY=1` (lo que declara `render.yaml`) se deriva de `X-Forwarded-For`, que el cliente puede influir. Verifica el ingress antes de confiar en el límite. `/health` queda fuera de la cuota |
 | CORS restringido al origen real del sitio | `netlify/lib/openweather.mjs`, `backend/src/server.js` | El allowlist anterior apuntaba a la cuenta vieja y bloqueaba el sitio publicado |
 | Validación de entrada uniforme | `sanitizeCity`, `sanitizeQuery`, `searchRoutes.js` | Solo letras, espacios, comas, puntos y guiones, máximo 80 caracteres |
 | Lista blanca de columnas SQL | `backend/src/services/statsService.js` | El nombre de columna se interpola en el SQL y no admite parámetros |
@@ -231,12 +231,27 @@ Límites conocidos de estas medidas:
 - `weather.db` ya no se versiona, pero **volver a una revisión anterior con
   `git checkout` puede sobrescribirlo**: Git reemplaza archivos ignorados al
   cambiar de revisión (verificado), así que el historial, la caché y las
-  estadísticas del runtime se pierden. Antes de retroceder, respalda y restaura:
+  estadísticas del runtime se pierden. Antes de retroceder:
 
   ```bash
-  cp App/proyecto/backend/weather.db /tmp/weather.db.bak   # antes del checkout
+  # 1. Detén el backend y cualquier otro proceso que escriba la base, y
+  #    mantenlos detenidos hasta terminar la restauración: copiar una base
+  #    SQLite en vivo puede dejar una copia inconsistente.
+  # 2. Copia en un directorio privado, no en /tmp (compartido y legible por
+  #    otros usuarios locales). La copia contiene el historial de ciudades.
+  mkdir -p ~/.local/share/weather-backups && chmod 700 ~/.local/share/weather-backups
+  cp App/proyecto/backend/weather.db ~/.local/share/weather-backups/weather.db
+  chmod 600 ~/.local/share/weather-backups/weather.db
+
+  # 3. Cambia de revisión y restaura, todavía con los escritores detenidos.
   git checkout <revision-anterior>
-  cp /tmp/weather.db.bak App/proyecto/backend/weather.db   # después
+  cp ~/.local/share/weather-backups/weather.db App/proyecto/backend/weather.db
+
+  # 4. Vuelve a arrancar el backend y verifica que responde.
+
+  # 5. Cuando confirmes que el rollback no hace falta, elimina la copia:
+  #    reténla solo el tiempo necesario (política de retención explícita).
+  rm ~/.local/share/weather-backups/weather.db
   ```
 
   Esto evita perder los datos; no los recupera si ya se sobrescribieron.
