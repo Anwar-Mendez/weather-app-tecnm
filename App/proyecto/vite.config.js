@@ -2,12 +2,18 @@ import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
 // Origen permitido en la CSP cuando se compila sin API configurada (solo pasa
-// en builds locales: en producción el build falla antes, ver abajo).
+// en builds locales: en el despliegue de Pages el build falla antes, ver abajo).
 const LOCAL_API = 'http://localhost:4000'
 
-function originOf(value) {
+// Acepta solo URLs absolutas con esquema http(s). Es el contrato que necesita
+// la CSP: un valor relativo ("//api.ejemplo.com") se resolvería contra la
+// página en el navegador, pero no tiene origen propio y la política acabaría
+// permitiendo solo el sitio, bloqueando la API. Lo mismo pasa si la URL
+// redirige a otro dominio: la CSP solo autoriza este origen.
+function parseHttpUrl(value) {
   try {
-    return new URL(value).origin
+    const url = new URL(value)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url : null
   } catch {
     return null
   }
@@ -15,13 +21,11 @@ function originOf(value) {
 
 // Inyecta una Content-Security-Policy en el index.html generado. GitHub Pages
 // no permite cabeceras propias, así que la metaetiqueta es la única vía.
-// connect-src se deriva de la URL real de la API para no abrir más de la cuenta.
-function cspPlugin(apiUrl) {
+function cspPlugin(apiOrigin) {
   return {
     name: 'inyectar-csp',
     apply: 'build',
     transformIndexHtml(html) {
-      const apiOrigin = originOf(apiUrl)
       const csp = [
         "default-src 'self'",
         `connect-src 'self'${apiOrigin ? ` ${apiOrigin}` : ''}`,
@@ -51,6 +55,7 @@ function cspPlugin(apiUrl) {
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
   const apiUrl = (env.VITE_API_URL || '').trim()
+  const api = apiUrl ? parseHttpUrl(apiUrl) : null
   // El modo estricto se activa desde el workflow de GitHub Pages. Así el
   // despliegue del portafolio falla si está mal configurado, pero otros
   // entornos de build (Vercel, un build local) siguen funcionando igual que
@@ -69,6 +74,19 @@ export default defineConfig(({ command, mode }) => {
     )
   }
 
+  // La CSP solo puede autorizar un origen absoluto: si el valor no lo es, el
+  // navegador bloquearía la API y el sitio quedaría roto sin aviso.
+  if (command === 'build' && apiUrl && !api) {
+    const message =
+      `VITE_API_URL no es una URL absoluta http(s): "${apiUrl}". ` +
+      'La CSP del build solo puede autorizar un origen completo, así que la ' +
+      'API quedaría bloqueada. Usa la URL final, por ejemplo ' +
+      'https://weather-app-tecnm-api.netlify.app y evita URLs que redirijan ' +
+      'a otro dominio.'
+    if (strict) throw new Error(message)
+    console.warn('\n[vite] Aviso: ' + message + '\n')
+  }
+
   if (command === 'build' && !apiUrl) {
     console.warn(
       '\n[vite] Aviso: VITE_API_URL no está definida; el build usará ' +
@@ -78,11 +96,11 @@ export default defineConfig(({ command, mode }) => {
   }
 
   return {
-    plugins: [react(), cspPlugin(apiUrl || LOCAL_API)],
+    plugins: [react(), cspPlugin(api ? api.origin : null)],
     // GitHub Pages sirve el sitio en https://<usuario>.github.io/<repo>/,
     // por eso los assets deben pedirse bajo ese subdirectorio. Con dominio
     // propio, define VITE_BASE_PATH=/ (en el entorno o en .env.local; se lee
-    // de `env` y no de process.env para que el archivo tambien aplique).
+    // de `env` y no de process.env para que el archivo también aplique).
     base: env.VITE_BASE_PATH || '/weather-app-tecnm/'
   }
 })
