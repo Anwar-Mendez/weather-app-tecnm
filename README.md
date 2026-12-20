@@ -199,7 +199,7 @@ Medidas implementadas en el código:
 | Medida | Dónde | Por qué |
 |---|---|---|
 | La API key nunca se registra en logs | `backend/src/services/openWeatherService.js` | Las URLs de OpenWeather llevan `?appid=<key>`; registrarlas filtraba la credencial en los logs de la plataforma |
-| Rate limiting por IP | `netlify/lib/rateLimit.mjs`, `backend/src/middleware/rateLimit.js` | CORS no es un control de acceso: sin límite, un script agota la cuota diaria de OpenWeather. **Netlify:** la IP la pone la plataforma (`x-nf-client-connection-ip`) y no se usa `X-Forwarded-For`. **Express:** la clave del bucket es `req.ip`; sin `TRUST_PROXY` es la IP del socket, pero si se define `TRUST_PROXY=1` (render.yaml lo deja sin definir) se deriva de `X-Forwarded-For`, que el cliente puede influir. Verifica el ingress antes de confiar en el límite. `/health` queda fuera de la cuota |
+| Rate limiting por IP | `netlify/lib/rateLimit.mjs`, `backend/src/middleware/rateLimit.js` | CORS no es un control de acceso: sin límite, un script agota la cuota diaria de OpenWeather. **Netlify:** la IP la pone la plataforma (`x-nf-client-connection-ip`) y no se usa `X-Forwarded-For`. **Express:** la clave del bucket es `req.ip`; sin `TRUST_PROXY` es la IP del socket, pero si se define `TRUST_PROXY=1` (render.yaml lo deja sin definir) se deriva de `X-Forwarded-For`, que el cliente puede influir. Verifica el ingress antes de confiar en el límite: si `TRUST_PROXY` queda vacío detrás de un proxy, todos los visitantes comparten bucket y un tercero puede recibir `429` por el tráfico de otros (el backend avisa de ello en el arranque). `/health` queda fuera de la cuota |
 | CORS restringido al origen real del sitio | `netlify/lib/openweather.mjs`, `backend/src/server.js` | El allowlist anterior apuntaba a la cuenta vieja y bloqueaba el sitio publicado |
 | Validación de entrada uniforme | `sanitizeCity`, `sanitizeQuery`, `searchRoutes.js`, `weatherController.js` | Letras Unicode (\p{L}), marcas combinantes (\p{M}), dígitos (\p{N}), espacios, comas, puntos, guiones y apóstrofos (`'` y `’`). Se normaliza a NFC y el máximo es 80 caracteres |
 | Lista blanca de columnas SQL | `backend/src/services/statsService.js` | El nombre de columna se interpola en el SQL y no admite parámetros |
@@ -231,10 +231,24 @@ Límites conocidos de estas medidas:
 - **Actualizar desde una versión que sí versionaba `weather.db`:** al traer
   este cambio con `git pull`, Git **elimina** el archivo rastreado del checkout
   y Express arrancaría con una base nueva, sin historial, caché ni
-  estadísticas. Handoff hacia adelante: detén los escritores, conserva la base
-  en un directorio privado, actualiza, restaura la copia en
-  `App/proyecto/backend/weather.db`, verifica los permisos (`chmod 600`) y solo
-  entonces rearranca y admite peticiones.
+  estadísticas. Además, si el runtime ya escribió en esa base, `git pull` la
+  **rechaza** ("local changes would be overwritten by merge", verificado). Secuencia:
+
+  ```bash
+  # 1. Detén los escritores y haz la copia privada (mismo procedimiento de
+  #    rollback de abajo). Sin esa copia no continúes.
+  # 2. Devuelve SOLO el archivo rastreado a su estado de HEAD, para que el pull
+  #    no sea rechazado por cambios locales. Esto descarta las escrituras del
+  #    runtime en ese archivo, que ya están a salvo en la copia privada:
+  git restore --source=HEAD -- App/proyecto/backend/weather.db
+  # 3. Actualiza:
+  git pull
+  # 4. Restaura la copia privada y verifica permisos antes de admitir tráfico:
+  cp <copia-privada>/weather.db App/proyecto/backend/weather.db
+  chmod 600 App/proyecto/backend/weather.db
+  stat -c '%a %n' App/proyecto/backend/weather.db    # debe mostrar 600
+  # 5. Rearranca el backend y verifica los datos antes de reabrir tráfico.
+  ```
 
 - `weather.db` ya no se versiona, pero **volver a una revisión anterior con
   `git checkout` puede sobrescribirlo**: Git reemplaza archivos ignorados al
@@ -297,6 +311,22 @@ Límites conocidos de estas medidas:
   en un paso separado, después de rearrancar y verificar, no dentro del bloque.
 
   Esto evita perder los datos; no los recupera si ya se sobrescribieron.
+
+  **Si la operación se interrumpió** (el `checkout` ya reemplazó el archivo o la
+  restauración se cortó a mitad), **no empieces de nuevo**: volver a ejecutar el
+  bloque respaldaría el archivo *actual*, que puede ser el snapshot histórico, y
+  el nuevo `source.txt` coincidiría con la revisión actual sin identificar el
+  snapshot original del runtime. Retoma desde la copia del intento original:
+
+  ```bash
+  ls -dt ~/.local/share/weather-backups/*/ | head -3   # localiza el intento
+  cat <BK-original>/source.txt                          # verifica repo y origen
+  cp <BK-original>/weather.db "$REPO/App/proyecto/backend/weather.db"
+  chmod 600 "$REPO/App/proyecto/backend/weather.db"
+  # Verifica que Express abrirá ESA base antes de reabrir tráfico:
+  sha256sum "$REPO/App/proyecto/backend/weather.db" <BK-original>/weather.db
+  #                    ^ deben ser idénticos
+  ```
 
 Nunca pongas la API key en una variable `VITE_*`: todo lo que empieza con ese prefijo
 se compila **dentro del JavaScript** que se sirve al navegador y cualquiera puede
