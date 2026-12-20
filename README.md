@@ -246,10 +246,11 @@ Límites conocidos de estas medidas:
 
     # 1. Detén los escritores y haz la copia privada (mismo procedimiento de
     #    rollback de abajo). Sin esa copia no continúes.
-    # 2. Devuelve SOLO el archivo rastreado a su estado de HEAD, para que el pull
-    #    no sea rechazado por cambios locales. Esto descarta las escrituras del
-    #    runtime en ese archivo, que ya están a salvo en la copia privada:
-    git restore --source=HEAD -- App/proyecto/backend/weather.db
+    # 2. Devuelve SOLO el archivo rastreado a su estado de HEAD, tanto en el
+    #    índice como en el árbol de trabajo, para que el pull no sea rechazado
+    #    incluso si estaba preparado con git add. Esto descarta las escrituras
+    #    del runtime en ese archivo, que ya están a salvo en la copia privada:
+    git restore --source=HEAD --staged --worktree -- App/proyecto/backend/weather.db
     # 3. Actualiza:
     git pull
     # 4. Restaura la copia privada y verifica permisos antes de admitir tráfico:
@@ -329,25 +330,30 @@ Límites conocidos de estas medidas:
   snapshot original del runtime. Retoma desde la copia del intento original:
 
   ```bash
-  # Reestablish REPO en la shell actual: si abriste otra terminal, la variable
-  # del intento original ya no existe y la ruta quedaría como /App/proyecto/...
-  REPO=$(git rev-parse --show-toplevel)
-  DB="$REPO/App/proyecto/backend/weather.db"
+  # Entra primero en el checkout original; no ejecutes esto desde otro directorio.
+  # El sub-shell con set -e se detiene si cd o git rev-parse fallan, antes de
+  # derivar DB o copiar nada. Si abriste otra terminal, REPO se vuelve a definir.
+  (
+    set -e
+    cd <ruta-del-checkout-original>
+    REPO=$(git rev-parse --show-toplevel)
+    DB="$REPO/App/proyecto/backend/weather.db"
 
-  ls -dt ~/.local/share/weather-backups/*/ | head -3   # localiza el intento
-  BK_ORIG=<la-carpeta-del-intento-original>
-  cat "$BK_ORIG/source.txt"    # verifica que repo= coincida con $REPO y anota origen=
+    ls -dt ~/.local/share/weather-backups/*/ | head -3   # localiza el intento
+    BK_ORIG=<la-carpeta-del-intento-original>
+    cat "$BK_ORIG/source.txt"    # verifica que repo= coincida con $REPO y anota origen=
 
-  # Asegura el destino ANTES de copiar (mismo orden que el procedimiento normal):
-  # cp conserva el modo del archivo de destino, así que si se interrumpe entre
-  # cp y chmod, el historial restaurado quedaría legible por otros usuarios.
-  touch "$DB"
-  chmod 600 "$DB"
-  cp "$BK_ORIG/weather.db" "$DB"
-  chmod 600 "$DB"
+    # Asegura el destino ANTES de copiar (mismo orden que el procedimiento normal):
+    # cp conserva el modo del archivo de destino, así que si se interrumpe entre
+    # cp y chmod, el historial restaurado quedaría legible por otros usuarios.
+    touch "$DB"
+    chmod 600 "$DB"
+    cp "$BK_ORIG/weather.db" "$DB"
+    chmod 600 "$DB"
 
-  # Verifica que Express abrirá ESA base antes de reabrir tráfico:
-  sha256sum "$DB" "$BK_ORIG/weather.db"    # deben ser idénticos
+    # Verifica que Express abrirá ESA base antes de reabrir tráfico:
+    sha256sum "$DB" "$BK_ORIG/weather.db"    # deben ser idénticos
+  )
   ```
 
 Nunca pongas la API key en una variable `VITE_*`: todo lo que empieza con ese prefijo
