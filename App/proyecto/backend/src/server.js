@@ -22,14 +22,20 @@ const app = express();
 // proxies internos.
 function resolveTrustProxy(raw) {
   const value = (raw || '').trim();
-  if (!value) return 1;
-  if (value === 'false') return false;
   if (value === 'true') return true;
+  if (value === 'false') return false;
 
-  const hops = Number(value);
-  if (Number.isInteger(hops) && hops >= 0) return hops;
+  if (value) {
+    const hops = Number(value);
+    if (Number.isInteger(hops) && hops >= 0) return hops;
+    return value; // lista de subredes o palabras clave como 'loopback'
+  }
 
-  return value; // lista de subredes o palabras clave como 'loopback'
+  // Sin configuracion explicita NO se confia en cabeceras de proxy. Si el
+  // proceso recibe trafico directo, X-Forwarded-For la controla el cliente y
+  // bastaria con rotarla para evadir la cuota (verificado). En un PaaS con
+  // ingress verificado hay que declararlo: render.yaml define TRUST_PROXY=1.
+  return false;
 }
 
 app.set('trust proxy', resolveTrustProxy(process.env.TRUST_PROXY));
@@ -53,9 +59,17 @@ const fromEnv = (process.env.ALLOWED_ORIGINS || '')
   .filter(Boolean);
 
 // CORS no es un control de acceso (la cabecera Origin la pone el cliente),
-// por eso ademas del allowlist se aplica rate limiting por IP.
-const limitRequests = rateLimit({
-  namespace: 'api',
+// por eso ademas del allowlist se aplica rate limiting por IP. Cada ruta
+// tiene su propio bucket, igual que en Netlify, para que el trafico de una no
+// consuma la cuota de la otra.
+const weatherLimit = rateLimit({
+  namespace: 'weather',
+  limit: 30,
+  windowMs: 60 * 1000
+});
+
+const searchLimit = rateLimit({
+  namespace: 'search',
   limit: 60,
   windowMs: 60 * 1000
 });
@@ -69,14 +83,12 @@ app.use(
 );
 // No se usa express.json(): todas las rutas son GET y no aceptan cuerpo, asi
 // que no hay razon para habilitar el parseo de JSON.
-// Solo la API publica tiene cuota. /health queda fuera a proposito: Render lo
-// usa como liveness probe y keep-alive.yml trata un 429 como caida del
-// servicio, asi que la senal de vida no debe depender del trafico de la API.
-app.use('/api', limitRequests);
 
-// Rutas
-app.use('/api/weather', weatherRoutes);
-app.use('/api/search', searchRoutes);
+// Rutas. Cada una con su cuota. /health queda fuera a proposito: Render lo usa
+// como liveness probe y keep-alive.yml trata un 429 como caida del servicio,
+// asi que la senal de vida no debe depender del trafico de la API.
+app.use('/api/weather', weatherLimit, weatherRoutes);
+app.use('/api/search', searchLimit, searchRoutes);
 
 // Health check: lo usa el ping programado para mantener el servicio despierto
 app.get('/health', (req, res) => {

@@ -30,5 +30,11 @@ services:
       # navegador bloqueara las peticiones por CORS.
       - key: ALLOWED_ORIGINS
         value: https://anwar-mendez.github.io
+      # Render pone un proxy delante del proceso. Este valor es el unico que
+      # declara confianza en cabeceras de proxy: sin el, el backend usa la IP
+      # del socket (seguro para acceso directo). Ajusta el numero de saltos o
+      # usa una subred (10.0.0.0/8) si la cadena de Render cambia.
+      - key: TRUST_PROXY
+        value: 1
       - key: NODE_VERSION
         value: 22.12.0
