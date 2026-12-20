@@ -83,14 +83,14 @@ export function sanitizeCity(city) {
   const trimmed = (city || '').trim().normalize('NFC');
   if (!trimmed) return null;
   // Letras (incluye acentos), espacios, comas, puntos y guiones.
-  const regex = /^[\p{L}\p{M}\s,.'’-]{1,80}$/u;
+  const regex = /^[\p{L}\p{M}\p{N}\s,.'’-]{1,80}$/u;
   return regex.test(trimmed) ? trimmed : null;
 }
 
 export function sanitizeQuery(query) {
   const trimmed = (query || '').trim().normalize('NFC');
   if (!trimmed) return null;
-  const regex = /^[\p{L}\p{M}\s,.'’-]{1,80}$/u;
+  const regex = /^[\p{L}\p{M}\p{N}\s,.'’-]{1,80}$/u;
   return regex.test(trimmed) ? trimmed : null;
 }
 

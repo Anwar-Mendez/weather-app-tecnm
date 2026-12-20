@@ -9,7 +9,7 @@ function sanitizeCity(city) {
   const trimmed = city.trim().normalize('NFC');
   if (!trimmed) return null;
 
-  const regex = /^[\p{L}\p{M}\s,.'’-]{1,80}$/u; // letras, espacios, comas, etc.
+  const regex = /^[\p{L}\p{M}\p{N}\s,.'’-]{1,80}$/u; // letras, espacios, comas, etc.
   if (!regex.test(trimmed)) return null;
 
   return trimmed;
