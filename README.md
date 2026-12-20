@@ -237,21 +237,38 @@ Límites conocidos de estas medidas:
   # 1. Detén el backend y cualquier otro proceso que escriba la base, y
   #    mantenlos detenidos hasta terminar la restauración: copiar una base
   #    SQLite en vivo puede dejar una copia inconsistente.
-  # 2. Copia en un directorio privado, no en /tmp (compartido y legible por
-  #    otros usuarios locales). La copia contiene el historial de ciudades.
-  mkdir -p ~/.local/share/weather-backups && chmod 700 ~/.local/share/weather-backups
-  cp App/proyecto/backend/weather.db ~/.local/share/weather-backups/weather.db
-  chmod 600 ~/.local/share/weather-backups/weather.db
 
-  # 3. Cambia de revisión y restaura, todavía con los escritores detenidos.
+  # 2. Cada checkout y cada intento usan SU PROPIA copia (repo + commit de
+  #    origen + fecha), para no mezclar el historial de dos checkouts.
+  #    Se guarda en un directorio privado, no en /tmp (compartido).
+  REPO=$(git rev-parse --show-toplevel)
+  ORIGEN=$(git rev-parse --short HEAD)
+  BK="$HOME/.local/share/weather-backups/$(basename "$REPO")-$ORIGEN-$(date +%Y%m%d-%H%M%S)"
+  mkdir -p "$BK" && chmod 700 "$BK"
+  printf 'repo=%s\norigen=%s\n' "$REPO" "$ORIGEN" > "$BK/source.txt"
+  cp App/proyecto/backend/weather.db "$BK/weather.db"
+  chmod 600 "$BK/weather.db"
+
+  # 3. Cambia de revisión, todavía con los escritores detenidos.
   git checkout <revision-anterior>
-  cp ~/.local/share/weather-backups/weather.db App/proyecto/backend/weather.db
 
-  # 4. Vuelve a arrancar el backend y verifica que responde.
+  # 4. Verifica que la copia es de ESTE checkout y de la revisión de origen
+  #    antes de restaurar: evita cargar el historial de otro checkout.
+  cat "$BK/source.txt"    # repo= y origen= deben coincidir con $REPO y $ORIGEN
 
-  # 5. Cuando confirmes que el rollback no hace falta, elimina la copia:
-  #    reténla solo el tiempo necesario (política de retención explícita).
-  rm ~/.local/share/weather-backups/weather.db
+  # 5. Asegura el archivo de destino ANTES de copiar: el checkout puede haberlo
+  #    creado con permisos legibles por otros usuarios locales.
+  touch App/proyecto/backend/weather.db
+  chmod 600 App/proyecto/backend/weather.db
+  cp "$BK/weather.db" App/proyecto/backend/weather.db
+  chmod 600 App/proyecto/backend/weather.db
+  stat -c '%a %n' App/proyecto/backend/weather.db   # debe mostrar 600
+
+  # 6. Vuelve a arrancar el backend solo después de verificar los permisos.
+
+  # 7. Cuando confirmes que el rollback no hace falta, elimina la copia
+  #    (retención explícita, no la dejes indefinidamente):
+  rm -r "$BK"
   ```
 
   Esto evita perder los datos; no los recupera si ya se sobrescribieron.
