@@ -49,9 +49,9 @@ App/proyecto/
 
 Para ejecutar correctamente este proyecto en tu computadora, necesitarás tener instalado:
 
-- **Node.js** 22 LTS. El backend exige **20.17 o superior** (lo requiere `sqlite3` 6)
-  y el frontend **20.19 o superior** (lo requiere Vite 7); ambos `package.json`
-  declaran ese mínimo en `engines`.
+- **Node.js** 22 LTS. El backend exige `>=20.17.0` (lo requiere `sqlite3` 6) y el
+  frontend `^20.19.0 || >=22.12.0` (lo requiere Vite 7). Ambos `package.json`
+  declaran ese rango en `engines`; el CI y `render.yaml` usan Node 22.12.0.
 - **npm** (incluido al instalar Node).
 - Un editor de código como **Visual Studio Code**.
 - **Git** para clonar el repositorio.
@@ -227,6 +227,19 @@ Límites conocidos de estas medidas:
   (`npm audit fix --force` tampoco la resuelve); forzar el override rompería
   `node-gyp`. La API desplegada en Netlify no usa `sqlite3`, por lo que el servicio
   público no está afectado. El frontend está en 0.
+
+- `weather.db` ya no se versiona, pero **volver a una revisión anterior con
+  `git checkout` puede sobrescribirlo**: Git reemplaza archivos ignorados al
+  cambiar de revisión (verificado), así que el historial, la caché y las
+  estadísticas del runtime se pierden. Antes de retroceder, respalda y restaura:
+
+  ```bash
+  cp App/proyecto/backend/weather.db /tmp/weather.db.bak   # antes del checkout
+  git checkout <revision-anterior>
+  cp /tmp/weather.db.bak App/proyecto/backend/weather.db   # después
+  ```
+
+  Esto evita perder los datos; no los recupera si ya se sobrescribieron.
 
 Nunca pongas la API key en una variable `VITE_*`: todo lo que empieza con ese prefijo
 se compila **dentro del JavaScript** que se sirve al navegador y cualquiera puede
