@@ -28,7 +28,7 @@
   "main": "eslint.config.js",
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "SEE LICENSE IN LICENSE",
   "engines": {
     "node": "^20.19.0 || >=22.12.0"
   }
